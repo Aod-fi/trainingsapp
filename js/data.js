@@ -39,6 +39,26 @@ export const CLASSES = {
   team: 'Team WOD',
 };
 
+// Fester Kursplan der Box (Wochentag 1 = Mo … 6 = Sa). Quelle: Kursplan EliteFitness Hua Hin.
+// Die WODs je Woche und Aods Plan stehen in den Daten (Liste `days`), nicht hier.
+export const KURSPLAN = {
+  1: [['08:00', 'faster'], ['09:05', 'harder'], ['10:10', 'harder'], ['16:45', 'stronger'], ['17:45', 'faster']],
+  2: [['08:00', 'harder'], ['09:05', 'faster'], ['10:10', 'harder'], ['16:45', 'better'], ['17:45', 'faster']],
+  3: [['08:00', 'stronger'], ['09:05', 'harder'], ['10:10', 'faster'], ['16:45', 'harder'], ['17:45', 'faster']],
+  4: [['08:00', 'harder'], ['09:05', 'faster'], ['10:10', 'stronger'], ['16:45', 'faster'], ['17:45', 'harder']],
+  5: [['08:00', 'harder'], ['09:05', 'stronger'], ['10:10', 'better'], ['16:45', 'faster']],
+  6: [['09:05', 'team']],
+};
+
+// Abkürzungen auf dem Whiteboard → Übungsname für die Schulter-Hinweise
+export const WOD_ABBR = {
+  bmu: 'Bar Muscle-up',
+  rmu: 'Ring Muscle-up',
+  c2b: 'Chest-to-Bar Pull-up',
+  t2b: 'Toes-to-Bar',
+  k2e: 'Knees-to-Elbow',
+};
+
 // Arten der Regeneration (Mehrfachauswahl)
 export const REGEN_KINDS = {
   massage: 'Massage',

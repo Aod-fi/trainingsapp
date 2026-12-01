@@ -49,6 +49,23 @@ Eine Datei mit allen Trainings. Claude trägt Trainings aus Whiteboard-Fotos dir
       "createdAt": "ISO-Zeitstempel",
       "updatedAt": "ISO-Zeitstempel"
     }
+  ],
+  "days": [
+    {
+      "id": "day-2026-12-02",
+      "date": "2026-12-02",
+      "kind": "training | doppel | ruhe",
+      "coach": { "am": "David", "pm": "Bonus" },
+      "plan": [
+        { "time": "", "title": "5-Min-Aktivierung" },
+        { "time": "09:05", "kurs": "harder", "title": "optional, z. B. Engine", "note": "Skalierung, Schulter-Hinweis" }
+      ],
+      "planB": "16:45 Harder",
+      "wods": { "harder": "Back Squat, Running, T2B", "faster": "…", "stronger": "…", "better": "…", "team": "…" },
+      "note": "Freitext",
+      "createdAt": "ISO-Zeitstempel",
+      "updatedAt": "ISO-Zeitstempel"
+    }
   ]
 }
 ```
@@ -63,5 +80,7 @@ Eine Datei mit allen Trainings. Claude trägt Trainings aus Whiteboard-Fotos dir
 - `reha`: erledigte Übungen des Schulter-Programms, IDs aus `REHA_EXERCISES` in js/data.js (optional, bei jeder Trainingsart).
 - `checkins`: Morgen-Check, höchstens einer pro Tag (`id` = `chk-` + Datum). `shoulder` 0–10, `sleep` 1–5, `weightKg` optional.
 - Beim Sync werden `trainings` und `checkins` Eintrag für Eintrag nach `updatedAt` zusammengeführt.
+
+- `days`: Wochenplan, pflegt Claude montags aus den Wochen-WODs (ein Eintrag pro Tag, `id` = `day-` + Datum). Startseite zeigt „Heute“, `#/woche` die ganze Woche mit dem festen Kursplan aus `KURSPLAN` in js/data.js. Coach: `am` gilt für Kurse vor 12 Uhr. Ohne `note` erkennt die App schulterkritische Übungen im WOD-Text selbst.
 
 PRs werden nie gespeichert, die App berechnet sie aus `sets` (Kraft), `result.reps` (Max-Wdh.) und Benchmark-Ergebnissen.

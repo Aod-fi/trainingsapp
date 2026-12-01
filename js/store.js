@@ -5,9 +5,9 @@ const K_CFG = 'tapp.config';
 const K_SHA = 'tapp.sha';
 const K_DIRTY = 'tapp.dirty';
 
-const emptyDb = () => ({ version: 1, trainings: [], checkins: [] });
+const emptyDb = () => ({ version: 1, trainings: [], checkins: [], days: [] });
 // Listen, die beim Sync Eintrag für Eintrag zusammengeführt werden
-const LISTS = ['trainings', 'checkins'];
+const LISTS = ['trainings', 'checkins', 'days'];
 
 function read(key, fallback) {
   try {
@@ -27,6 +27,7 @@ function write(key, value) {
 
 let db = read(K_DB, emptyDb());
 if (!db.checkins) db.checkins = [];
+if (!db.days) db.days = [];
 let status = { state: 'idle', message: '' };
 const listeners = new Set();
 
@@ -99,6 +100,16 @@ function merge(remote, local) {
   const out = { ...remote, version: 1 };
   for (const k of LISTS) out[k] = mergeList(remote[k], local[k]);
   return out;
+}
+
+/* ---------- Wochenplan (pflegt Claude: Kurs, WOD, Coach, Plan B je Tag) ---------- */
+
+export function days() {
+  return (db.days || []).filter((d) => !d.deleted).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function getDay(date) {
+  return (db.days || []).find((d) => d.date === date && !d.deleted) || null;
 }
 
 /* ---------- Morgen-Check (Schulter, Schlaf, Gewicht) ---------- */

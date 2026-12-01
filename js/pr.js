@@ -105,3 +105,38 @@ export function oneRepMax(records, exercise) {
   if (real && real.best && real.best.value >= (est || 0)) return { value: real.best.value, estimated: false };
   return est ? { value: est, estimated: true } : null;
 }
+
+/* ---------- Wiederholte WODs ohne Benchmark-Namen ---------- */
+
+const REPEAT_FORMATS = ['fortime', 'amrap', 'emom'];
+const normEx = (s) => String(s || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]+/g, ' ').replace(/s\b/g, '').trim();
+
+function wodSig(p) {
+  if (!REPEAT_FORMATS.includes(p.format) || p.benchmark) return null;
+  const names = [...new Set((p.movements || []).map((m) => normEx(m.exercise)).filter(Boolean))];
+  if (names.length < 2) return null;
+  return { format: p.format, names: new Set(names), durationMin: p.durationMin || null };
+}
+
+function similar(a, b) {
+  if (a.format !== b.format) return false;
+  if (a.format === 'amrap' && a.durationMin && b.durationMin && a.durationMin !== b.durationMin) return false;
+  const inter = [...a.names].filter((n) => b.names.has(n)).length;
+  const union = new Set([...a.names, ...b.names]).size;
+  return inter / union >= 0.75;
+}
+
+// Frühere Durchgänge desselben WODs (gleiche Übungen, gleiches Format), neueste zuerst
+export function repeatsOf(trainings, t, part) {
+  const sig = wodSig(part);
+  if (!sig) return [];
+  const out = [];
+  for (const x of trainings) {
+    if (x.id === t.id || x.date > t.date || (x.date === t.date && (x.createdAt || '') >= (t.createdAt || ''))) continue;
+    for (const p of x.parts || []) {
+      const s = wodSig(p);
+      if (s && similar(sig, s)) out.push({ training: x, part: p });
+    }
+  }
+  return out.sort((a, b) => b.training.date.localeCompare(a.training.date));
+}

@@ -3,7 +3,8 @@ import { testAccess, isConfigured } from './github.js';
 import { BENCHMARKS, CLASSES, REGEN_KINDS, EXERCISES, CATEGORIES, FORMATS, TRAINING_TYPES, REHA_EXERCISES, REHA_GUIDE_URL, REHA_ACTIVATION, REHA_START, SHOULDER_RISK, RETURN_CRITERIA, WEEK_GOALS, REST_DAYS_GOAL, TRAINING_DAY_TYPES, findBenchmark, detectBenchmark } from './data.js';
 import * as timer from './timer.js';
 import { weeklyGoals, goalCount, weightSeries, weightTrend, dayKinds, liftProgress, ring, miniBars, timeLine, calendar } from './progress.js';
-import { computeRecords, prsOfTraining, fmtValue, recTitle, oneRepMax, RM_REPS } from './pr.js';
+import { computeRecords, prsOfTraining, fmtValue, recTitle, oneRepMax, RM_REPS, repeatsOf } from './pr.js';
+import { todayCard, viewWeek } from './week.js';
 import { uid, todayISO, esc, parseTime, fmtTime, num, fmtKg, fmtDate, relDate, roundTo, weekStartISO, addDaysISO } from './util.js';
 
 const $app = document.getElementById('app');
@@ -56,6 +57,7 @@ const routes = [
   [/^#\/einstellungen$/, viewSettings],
   [/^#\/check$/, viewChecks],
   [/^#\/fortschritt$/, viewProgress],
+  [/^#\/woche(?:\?(.*))?$/, (q) => viewWeek(q, { header, syncPill })],
   [/^#\/timer(?:\?(.*))?$/, viewTimer],
 ];
 
@@ -140,6 +142,7 @@ function icon(name) {
     x: '<path d="M18 6L6 18M6 6l12 12"/>',
     trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
     up: '<path d="M18 15l-6-6-6 6"/>',
+    cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h3v3H8z"/>',
     timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6M12 2v3"/>',
     down: '<path d="M6 9l6 6 6-6"/>',
   }[name];
@@ -269,7 +272,7 @@ function viewHome() {
   }
   recentPRs.sort((a, b) => b.p.date.localeCompare(a.p.date));
 
-  return `${header('Trainingsbuch', { right: `${syncPill()}<a class="icon-btn" href="#/timer" aria-label="Timer">${icon('timer')}</a><a class="icon-btn" href="#/einstellungen" aria-label="Einstellungen">${icon('gear')}</a>` })}
+  return `${header('Trainingsbuch', { right: `${syncPill()}<a class="icon-btn" href="#/woche" aria-label="Woche">${icon('cal')}</a><a class="icon-btn" href="#/timer" aria-label="Timer">${icon('timer')}</a><a class="icon-btn" href="#/einstellungen" aria-label="Einstellungen">${icon('gear')}</a>` })}
   <main class="page">
     <section class="stats">
       <div class="stat"><div class="stat-num">${thisWeek}</div><div class="stat-lbl">diese Woche</div></div>
@@ -277,6 +280,7 @@ function viewHome() {
       <div class="stat"><div class="stat-num">${records.size ? [...records.values()].filter((r) => r.best).length : 0}</div><div class="stat-lbl">Bestwerte</div></div>
     </section>
     ${morningCheck(today)}
+    ${todayCard()}
     <a class="cta" href="#/neu">${icon('plus')}<span>Training eintragen</span></a>
     ${weekRings(all.filter((t) => t.date >= weekStart && t.date <= addDaysISO(weekStart, 6)))}
     ${progressTiles(all, today)}
@@ -1101,7 +1105,7 @@ function viewTraining(id) {
     <div class="detail-type">${type.icon} ${esc(type.label)}${t.kurs && CLASSES[t.kurs] ? ` · ${esc(CLASSES[t.kurs])}` : ''}${cardioText(t) ? ` · ${esc(cardioText(t))}` : t.durationMin ? ` · ${t.durationMin} min` : ''}${t.source === 'claude' ? ' · <span class="muted">von Claude eingetragen</span>' : ''}</div>
     ${t.shoulderPain != null || (t.reha || []).length || t.activation ? `<section class="card"><div class="part-sub">Linke Schulter</div>${t.shoulderPain != null ? `<p>${painTag(t.shoulderPain)}</p>` : ''}${t.activation ? '<p class="small">Aktivierung vor dem WOD gemacht</p>' : ''}${(t.reha || []).length ? `<div class="chips chips-sm">${REHA_EXERCISES.filter((r) => t.reha.includes(r.id)).map((r) => `<span class="chip chip-sm on">${esc(r.name)}</span>`).join('')}</div>` : ''}</section>` : ''}
     ${prs.length ? `<div class="card prbanner">${icon('trophy')}<div>${prs.map(({ rec, point }) => `<div><strong>Neuer PR:</strong> ${esc(recTitle(rec))} – ${esc(fmtValue(rec, point))}</div>`).join('')}</div></div>` : ''}
-    ${(t.parts || []).map((p) => partDetail(p, prKeys)).join('')}
+    ${(t.parts || []).map((p) => partDetail(p, prKeys) + repeatBox(t, p)).join('')}
     ${t.notes ? `<section class="card"><div class="part-sub">Notizen</div><p class="pre">${esc(t.notes)}</p></section>` : ''}
     <button type="button" class="btn btn-danger" data-action="delete" data-id="${t.id}">${icon('trash')} Training löschen</button>
   </main>`;
@@ -1126,6 +1130,29 @@ function partDetail(p) {
     ${(p.sets || []).length ? `<div class="setlist">${p.sets.map((s, k) => `<span class="setchip"><small>${k + 1}</small>${esc(s.reps ?? '?')} × ${esc(s.weightKg ?? '?')} kg</span>`).join('')}</div>` : ''}
     ${res && p.format !== 'strength' ? `<div class="bigresult">${esc(res)}</div>` : ''}
     ${p.text ? `<p class="pre muted">${esc(p.text)}</p>` : ''}
+  </section>`;
+}
+
+// Gleicher WOD schon einmal gemacht? Dann Vergleich mit dem letzten Mal
+function repeatBox(t, p) {
+  const reps = repeatsOf(store.trainings(), t, p);
+  if (!reps.length) return '';
+  const last = reps[0];
+  const a = p.result || {};
+  const b = last.part.result || {};
+  let cmp = '';
+  if (p.format === 'fortime' && a.timeSec && b.timeSec && !a.capped && !b.capped) {
+    const d = a.timeSec - b.timeSec;
+    cmp = d === 0 ? 'gleich schnell' : `${fmtTime(Math.abs(d))} ${d < 0 ? 'schneller' : 'langsamer'}`;
+  } else if (p.format === 'amrap' && (a.rounds || a.reps) && (b.rounds || b.reps)) {
+    const d = ((a.rounds || 0) - (b.rounds || 0));
+    cmp = d === 0 ? (a.reps || 0) - (b.reps || 0) === 0 ? 'gleich' : `${(a.reps || 0) - (b.reps || 0) > 0 ? '+' : ''}${(a.reps || 0) - (b.reps || 0)} Wdh.` : `${d > 0 ? '+' : ''}${d} Runden`;
+  }
+  const rx = (x) => (x.rx === false ? 'Scaled' : 'Rx');
+  return `<section class="card repeat">
+    <div class="part-sub">↻ Schon ${reps.length}× gemacht</div>
+    ${reps.slice(0, 3).map((r) => `<a class="rep-row" href="#/training/${r.training.id}"><span>${esc(fmtDate(r.training.date, false))}</span><span>${esc(resultText(r.part) || '–')} <span class="muted small">${rx(r.part)}</span></span></a>`).join('')}
+    ${cmp ? `<p class="small"><strong>Heute vs. letztes Mal:</strong> ${esc(cmp)}${rx(p) !== rx(last.part) ? ` <span class="muted">(${rx(p)} vs. ${rx(last.part)})</span>` : ''}</p>` : ''}
   </section>`;
 }
 
@@ -1173,7 +1200,8 @@ function viewPRs() {
     ${lifts.size ? `<h2 class="sec">Kraft</h2>${[...lifts.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([name, list]) => {
       const byReps = new Map(list.map((r) => [r.reps, r]));
       const shown = [...new Set([...RM_REPS, ...list.map((r) => r.reps)])].filter((n) => byReps.has(n)).sort((a, b) => a - b);
-      return `<div class="card liftcard"><div class="liftname">${esc(name)}</div><div class="rmrow">${shown.map((n) => {
+      const orm = oneRepMax(records, name);
+      return `<div class="card liftcard"><div class="liftname">${esc(name)}${orm ? `<span class="orm">1RM ${orm.estimated ? '≈ ' : ''}${esc(fmtKg(roundTo(orm.value, 0.5)))}</span>` : ''}</div><div class="rmrow">${shown.map((n) => {
         const r = byReps.get(n);
         return `<a class="rm" href="#/pr/${encodeURIComponent(r.key)}"><small>${n}RM</small><strong>${esc(String(r.best.value).replace('.', ','))}</strong><small>kg</small></a>`;
       }).join('')}</div></div>`;
@@ -1280,7 +1308,7 @@ function viewSettings() {
       <p class="muted small">${store.trainings().length} Trainings gespeichert.</p>
       <button type="button" class="btn btn-ghost" data-action="export">Als JSON exportieren</button>
     </section>
-    <p class="muted small center">TrainingsApp v0.0.6</p>
+    <p class="muted small center">TrainingsApp v0.0.7</p>
   </main>`;
 }
 
