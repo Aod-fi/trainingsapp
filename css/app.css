@@ -372,3 +372,36 @@ textarea { resize: vertical; min-height: 0; }
 .lift-name { font-weight: 700; }
 .lift-val { font-weight: 800; color: var(--accent); white-space: nowrap; }
 @media (max-width: 370px) { .tile-v { font-size: 19px; } .ring svg { width: 56px; height: 56px; } .ring-num { top: 17px; font-size: 15px; } }
+
+/* Heute-Karte und Wochenübersicht (v0.0.7) */
+.today { display: block; border: 1px solid var(--line); }
+.today-empty { opacity: .85; }
+.kind { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; vertical-align: middle; background: var(--card2); color: var(--muted); }
+.kind.k-train { background: rgba(200, 255, 46, .14); color: var(--accent); }
+.kind.k-double { background: rgba(255, 176, 32, .16); color: var(--gold); }
+.kind.k-rest { background: var(--card2); color: var(--muted); }
+.plist { display: grid; gap: 10px; margin: 10px 0 6px; }
+.pl { display: grid; grid-template-columns: 48px 1fr; gap: 10px; align-items: start; }
+.pl-time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; padding-top: 1px; }
+.pl-main { min-width: 0; }
+.pl-what { font-weight: 600; }
+.pl-what.pl-kurs { color: var(--text); }
+.pl-wod { font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
+.pl-note { font-size: 13px; color: var(--warn); margin-top: 3px; }
+.wk-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.wk-day { border: 1px solid transparent; }
+.wk-day.is-today { border-color: var(--accent); }
+.wk-day.is-past { opacity: .8; }
+.wk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wk-head .kind { margin-left: 0; }
+.wk-done { color: var(--ok); font-size: 13px; font-weight: 600; margin-left: auto; }
+.tt { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.tt summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+.tt-row { display: grid; grid-template-columns: 48px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.tt-row:last-child { border-bottom: 0; }
+.tt-row.on strong { color: var(--accent); }
+.liftcard .liftname { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.orm { font-size: 13px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.repeat { border: 1px dashed var(--line); }
+.rep-row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.rep-row:last-of-type { border-bottom: 0; }

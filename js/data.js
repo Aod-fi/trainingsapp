@@ -15,6 +15,7 @@ export const FORMATS = {
   amrap: 'AMRAP',
   emom: 'EMOM',
   maxreps: 'Max Wdh.',
+  interval: 'Intervalle',
   other: 'Freitext',
 };
 
@@ -37,6 +38,51 @@ export const CLASSES = {
   stronger: 'Stronger',
   better: 'Better',
   team: 'Team WOD',
+};
+
+// Fester Kursplan der Box (Wochentag 1 = Mo … 6 = Sa). Quelle: Kursplan EliteFitness Hua Hin.
+// Die WODs je Woche und Aods Plan stehen in den Daten (Liste `days`), nicht hier.
+export const KURSPLAN = {
+  1: [['08:00', 'faster'], ['09:05', 'harder'], ['10:10', 'harder'], ['16:45', 'stronger'], ['17:45', 'faster']],
+  2: [['08:00', 'harder'], ['09:05', 'faster'], ['10:10', 'harder'], ['16:45', 'better'], ['17:45', 'faster']],
+  3: [['08:00', 'stronger'], ['09:05', 'harder'], ['10:10', 'faster'], ['16:45', 'harder'], ['17:45', 'faster']],
+  4: [['08:00', 'harder'], ['09:05', 'faster'], ['10:10', 'stronger'], ['16:45', 'faster'], ['17:45', 'harder']],
+  5: [['08:00', 'harder'], ['09:05', 'stronger'], ['10:10', 'better'], ['16:45', 'faster']],
+  6: [['09:05', 'team']],
+};
+
+// Abkürzungen auf dem Whiteboard → Übungsname für die Schulter-Hinweise
+export const WOD_ABBR = {
+  bmu: 'Bar Muscle-up',
+  rmu: 'Ring Muscle-up',
+  c2b: 'Chest-to-Bar Pull-up',
+  t2b: 'Toes-to-Bar',
+  k2e: 'Knees-to-Elbow',
+};
+
+// Vorlagen eigenes Krafttraining (Oberkörper/Rumpf), Quelle gym/elitefitness-huahin.md.
+// [Übung, Sätze, Wdh.-Schema]. Gewichte kommen automatisch vom letzten Mal.
+export const KRAFT_TEMPLATES = {
+  A: [
+    ['DB Bench Press (neutral)', 3, '8-10'],
+    ['Single-Arm DB Row', 3, '10/Seite'],
+    ['Ring Row', 3, '10-12'],
+    ['Face Pull', 3, '15'],
+    ['DB Bicep Curl', 2, '12'],
+    ['Triceps Pushdown', 2, '12'],
+    ['Pallof Press', 3, '10/Seite'],
+    ['Dead Bug', 3, '8/Seite'],
+  ],
+  B: [
+    ['Strict Pull-up', 3, '5-6'],
+    ['Push-up (erhöht)', 3, '10-12'],
+    ['Chest-Supported DB Row', 3, '10'],
+    ['DB Incline Bench Press (neutral)', 3, '10'],
+    ['Außenrotation Band', 2, '15/Seite'],
+    ['Hammer Curl', 2, '12'],
+    ['Suitcase Carry', 2, '20 m/Seite'],
+    ['Side Plank', 2, '25 s/Seite'],
+  ],
 };
 
 // Arten der Regeneration (Mehrfachauswahl)
