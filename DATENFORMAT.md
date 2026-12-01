@@ -84,3 +84,11 @@ Eine Datei mit allen Trainings. Claude trägt Trainings aus Whiteboard-Fotos dir
 - `days`: Wochenplan, pflegt Claude montags aus den Wochen-WODs (ein Eintrag pro Tag, `id` = `day-` + Datum). Startseite zeigt „Heute“, `#/woche` die ganze Woche mit dem festen Kursplan aus `KURSPLAN` in js/data.js. Coach: `am` gilt für Kurse vor 12 Uhr. Ohne `note` erkennt die App schulterkritische Übungen im WOD-Text selbst.
 
 PRs werden nie gespeichert, die App berechnet sie aus `sets` (Kraft), `result.reps` (Max-Wdh.) und Benchmark-Ergebnissen.
+
+## Intervalle (ab v0.0.7)
+
+`format: "interval"` für Faster-/Hybrid-Intervalle: `rounds`, `workSec`, `restSec`, `movements` wie beim WOD, Ergebnis `result.score` (Zahl) mit `result.unit` (`Cal`, `Wdh.`, `m`, `Runden`) und optional `result.text`. Wiederholungen desselben Intervall-WODs werden über den Score verglichen.
+
+## Eigenes Krafttraining
+
+Immer als eigener Eintrag `type: "kraft"`, Teile mit `format: "strength"` und `sets`. Vorlagen A/B stehen in `KRAFT_TEMPLATES` (js/data.js).

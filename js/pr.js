@@ -108,7 +108,7 @@ export function oneRepMax(records, exercise) {
 
 /* ---------- Wiederholte WODs ohne Benchmark-Namen ---------- */
 
-const REPEAT_FORMATS = ['fortime', 'amrap', 'emom'];
+const REPEAT_FORMATS = ['fortime', 'amrap', 'emom', 'interval'];
 const normEx = (s) => String(s || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]+/g, ' ').replace(/s\b/g, '').trim();
 
 function wodSig(p) {

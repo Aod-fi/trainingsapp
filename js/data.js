@@ -15,6 +15,7 @@ export const FORMATS = {
   amrap: 'AMRAP',
   emom: 'EMOM',
   maxreps: 'Max Wdh.',
+  interval: 'Intervalle',
   other: 'Freitext',
 };
 
@@ -57,6 +58,31 @@ export const WOD_ABBR = {
   c2b: 'Chest-to-Bar Pull-up',
   t2b: 'Toes-to-Bar',
   k2e: 'Knees-to-Elbow',
+};
+
+// Vorlagen eigenes Krafttraining (Oberkörper/Rumpf), Quelle gym/elitefitness-huahin.md.
+// [Übung, Sätze, Wdh.-Schema]. Gewichte kommen automatisch vom letzten Mal.
+export const KRAFT_TEMPLATES = {
+  A: [
+    ['DB Bench Press (neutral)', 3, '8-10'],
+    ['Single-Arm DB Row', 3, '10/Seite'],
+    ['Ring Row', 3, '10-12'],
+    ['Face Pull', 3, '15'],
+    ['DB Bicep Curl', 2, '12'],
+    ['Triceps Pushdown', 2, '12'],
+    ['Pallof Press', 3, '10/Seite'],
+    ['Dead Bug', 3, '8/Seite'],
+  ],
+  B: [
+    ['Strict Pull-up', 3, '5-6'],
+    ['Push-up (erhöht)', 3, '10-12'],
+    ['Chest-Supported DB Row', 3, '10'],
+    ['DB Incline Bench Press (neutral)', 3, '10'],
+    ['Außenrotation Band', 2, '15/Seite'],
+    ['Hammer Curl', 2, '12'],
+    ['Suitcase Carry', 2, '20 m/Seite'],
+    ['Side Plank', 2, '25 s/Seite'],
+  ],
 };
 
 // Arten der Regeneration (Mehrfachauswahl)

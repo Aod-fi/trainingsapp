@@ -1,6 +1,6 @@
 import * as store from './store.js';
 import { testAccess, isConfigured } from './github.js';
-import { BENCHMARKS, CLASSES, REGEN_KINDS, EXERCISES, CATEGORIES, FORMATS, TRAINING_TYPES, REHA_EXERCISES, REHA_GUIDE_URL, REHA_ACTIVATION, REHA_START, SHOULDER_RISK, RETURN_CRITERIA, WEEK_GOALS, REST_DAYS_GOAL, TRAINING_DAY_TYPES, findBenchmark, detectBenchmark } from './data.js';
+import { KRAFT_TEMPLATES, BENCHMARKS, CLASSES, REGEN_KINDS, EXERCISES, CATEGORIES, FORMATS, TRAINING_TYPES, REHA_EXERCISES, REHA_GUIDE_URL, REHA_ACTIVATION, REHA_START, SHOULDER_RISK, RETURN_CRITERIA, WEEK_GOALS, REST_DAYS_GOAL, TRAINING_DAY_TYPES, findBenchmark, detectBenchmark } from './data.js';
 import * as timer from './timer.js';
 import { weeklyGoals, goalCount, weightSeries, weightTrend, dayKinds, liftProgress, ring, miniBars, timeLine, calendar } from './progress.js';
 import { computeRecords, prsOfTraining, fmtValue, recTitle, oneRepMax, RM_REPS, repeatsOf } from './pr.js';
@@ -194,6 +194,7 @@ function resultText(p) {
   }
   if (p.format === 'amrap') return r.rounds || r.reps ? `${r.rounds || 0}+${r.reps || 0}` : '';
   if (p.format === 'maxreps') return r.reps ? `${r.reps} Wdh.` : '';
+  if (p.format === 'interval') return r.score != null ? `${String(r.score).replace('.', ',')} ${r.unit || ''}`.trim() : r.text || '';
   if (p.format === 'strength') {
     const top = (p.sets || []).filter((s) => s.weightKg).sort((a, b) => b.weightKg - a.weightKg)[0];
     return top ? `bis ${fmtKg(top.weightKg)}` : '';
@@ -666,7 +667,7 @@ function editOther() {
 
 function editCrossfit() {
   const parts = draft.parts || [];
-  return `${draft.type !== 'crossfit' ? '' : `<div class="chips chips-sm" role="radiogroup" aria-label="Kurs">${Object.entries(CLASSES).map(([k, v]) => `<button type="button" class="chip chip-sm ${draft.kurs === k ? 'on' : ''}" data-action="kurs" data-value="${k}">${esc(v)}</button>`).join('')}</div>`}
+  return `${draft.type === 'kraft' ? `<div class="row gap wrap">${Object.keys(KRAFT_TEMPLATES).map((k) => `<button type="button" class="btn btn-ghost sm" data-action="kraftvorlage" data-value="${k}">Vorlage ${k}</button>`).join('')}<button type="button" class="btn btn-ghost sm" data-action="kraftvorlage" data-value="last">Wie letztes Mal</button></div><p class="muted small">Lädt die Übungen mit den Gewichten vom letzten Mal. Du änderst nur, was anders war.</p>` : ''}${draft.type !== 'crossfit' ? '' : `<div class="chips chips-sm" role="radiogroup" aria-label="Kurs">${Object.entries(CLASSES).map(([k, v]) => `<button type="button" class="chip chip-sm ${draft.kurs === k ? 'on' : ''}" data-action="kurs" data-value="${k}">${esc(v)}</button>`).join('')}</div>`}
   ${parts.map((p, i) => editPart(p, i)).join('')}
   <div class="addpart">
     <button type="button" class="btn btn-ghost" data-action="addpart" data-value="strength">${icon('plus')} Kraft</button>
@@ -750,6 +751,9 @@ function editPart(p, i) {
         ${p.format === 'fortime' ? `<label class="field"><span>Runden</span><input type="number" inputmode="numeric" data-bind="parts.${i}.rounds" data-type="num" value="${esc(p.rounds ?? '')}" placeholder="1"></label>
           <label class="field"><span>Cap (min)</span><input type="number" inputmode="numeric" data-bind="parts.${i}.timeCapMin" data-type="num" value="${esc(p.timeCapMin ?? '')}"></label>` : ''}
         ${p.format === 'amrap' ? `<label class="field"><span>Dauer (min)</span><input type="number" inputmode="numeric" data-bind="parts.${i}.durationMin" data-type="num" value="${esc(p.durationMin ?? '')}"></label>` : ''}
+        ${p.format === 'interval' ? `<label class="field"><span>Runden</span><input type="number" inputmode="numeric" data-bind="parts.${i}.rounds" data-type="num" value="${esc(p.rounds ?? '')}" placeholder="8"></label>
+          <label class="field"><span>Arbeit (m:ss)</span><input inputmode="numeric" data-bind="parts.${i}.workSec" data-type="time" value="${esc(p.workSec ? fmtTime(p.workSec) : '')}" placeholder="2:00"></label>
+          <label class="field"><span>Pause (m:ss)</span><input inputmode="numeric" data-bind="parts.${i}.restSec" data-type="time" value="${esc(p.restSec ? fmtTime(p.restSec) : '')}" placeholder="1:30"></label>` : ''}
         ${p.format === 'emom' ? `<label class="field"><span>Alle … min</span><input type="number" inputmode="decimal" data-bind="parts.${i}.intervalMin" data-type="num" value="${esc(p.intervalMin ?? '')}" placeholder="1"></label>
           <label class="field"><span>Dauer (min)</span><input type="number" inputmode="numeric" data-bind="parts.${i}.durationMin" data-type="num" value="${esc(p.durationMin ?? '')}"></label>` : ''}
         <label class="field"><span>Schema</span><input data-bind="parts.${i}.scheme" value="${esc(p.scheme || '')}" placeholder="21-15-9"></label>
@@ -774,6 +778,11 @@ function editPart(p, i) {
             <label class="field"><span>Runden</span><input type="number" inputmode="numeric" data-bind="parts.${i}.result.rounds" data-type="num" value="${esc(r.rounds ?? '')}"></label>
             <label class="field"><span>+ Wdh.</span><input type="number" inputmode="numeric" data-bind="parts.${i}.result.reps" data-type="num" value="${esc(r.reps ?? '')}"></label>
           </div>` : ''}
+        ${p.format === 'interval' ? `<div class="row">
+            <label class="field"><span>Score gesamt</span><input type="number" inputmode="decimal" data-bind="parts.${i}.result.score" data-type="num" value="${esc(r.score ?? '')}" placeholder="z. B. 120"></label>
+            <label class="field"><span>Einheit</span><input data-bind="parts.${i}.result.unit" value="${esc(r.unit || '')}" placeholder="Cal, Wdh., m" list="unitlist"></label>
+          </div><datalist id="unitlist"><option>Cal</option><option>Wdh.</option><option>m</option><option>Runden</option></datalist>
+          <label class="field"><span>Notiz zum Ergebnis</span><input data-bind="parts.${i}.result.text" value="${esc(r.text || '')}" placeholder="z. B. Runde 1–4 je 18 Cal, danach 14"></label>` : ''}
         ${p.format === 'emom' ? `<label class="field"><span>Ergebnis</span><input data-bind="parts.${i}.result.text" value="${esc(r.text || '')}" placeholder="z. B. alle Runden geschafft"></label>` : ''}
         <div class="seg" role="radiogroup" aria-label="Rx oder Scaled">
           <button type="button" class="${p.rx !== false ? 'on' : ''}" data-action="rx" data-i="${i}" data-value="1">Rx</button>
@@ -958,6 +967,21 @@ $app.addEventListener('click', async (e) => {
       draft.type = v;
       if (isStructured(v) && !draft.parts) draft.parts = [];
       return render();
+    case 'kraftvorlage': {
+      if ((draft.parts || []).length && !confirm('Vorhandene Teile ersetzen?')) return;
+      if (v === 'last') {
+        const last = store.trainings().find((t) => t.type === 'kraft' && t.id !== draft.id && (t.parts || []).length);
+        if (!last) return toast('Noch kein Krafttraining gespeichert', true);
+        draft.parts = JSON.parse(JSON.stringify(last.parts)).map((p) => ({ ...p, id: uid() }));
+      } else {
+        draft.parts = KRAFT_TEMPLATES[v].map(([exercise, n, scheme], k) => {
+          const p = newPart(String.fromCharCode(65 + k), { category: 'strength', format: 'strength', exercise, scheme, sets: Array.from({ length: n }, () => ({ reps: null, weightKg: null })) });
+          prefillSets(p);
+          return p;
+        });
+      }
+      return render();
+    }
     case 'addpart': {
       const init = v === 'strength'
         ? { category: 'strength', format: 'strength', sets: [{ reps: null, weightKg: null }] }
@@ -1119,6 +1143,7 @@ function partDetail(p) {
   if (p.rounds) meta.push(`${p.rounds} Runden`);
   if (p.durationMin) meta.push(`${p.durationMin} min`);
   if (p.intervalMin) meta.push(`alle ${p.intervalMin} min`);
+  if (p.workSec) meta.push(`${fmtTime(p.workSec)} Arbeit${p.restSec ? ` / ${fmtTime(p.restSec)} Pause` : ''}`);
   if (p.timeCapMin) meta.push(`TC ${p.timeCapMin} min`);
   if (p.scheme) meta.push(p.scheme);
   if (p.percent) meta.push(`@ ${p.percent} %`);
@@ -1144,6 +1169,9 @@ function repeatBox(t, p) {
   if (p.format === 'fortime' && a.timeSec && b.timeSec && !a.capped && !b.capped) {
     const d = a.timeSec - b.timeSec;
     cmp = d === 0 ? 'gleich schnell' : `${fmtTime(Math.abs(d))} ${d < 0 ? 'schneller' : 'langsamer'}`;
+  } else if (p.format === 'interval' && a.score != null && b.score != null && (a.unit || '') === (b.unit || '')) {
+    const d = Math.round((a.score - b.score) * 10) / 10;
+    cmp = d === 0 ? 'gleich' : `${d > 0 ? '+' : ''}${String(d).replace('.', ',')} ${a.unit || ''}`.trim();
   } else if (p.format === 'amrap' && (a.rounds || a.reps) && (b.rounds || b.reps)) {
     const d = ((a.rounds || 0) - (b.rounds || 0));
     cmp = d === 0 ? (a.reps || 0) - (b.reps || 0) === 0 ? 'gleich' : `${(a.reps || 0) - (b.reps || 0) > 0 ? '+' : ''}${(a.reps || 0) - (b.reps || 0)} Wdh.` : `${d > 0 ? '+' : ''}${d} Runden`;
