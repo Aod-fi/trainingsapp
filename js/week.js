@@ -1,6 +1,7 @@
 // Wochenplan: Heute-Karte auf der Startseite und Wochenübersicht mit Kursplan.
 // Die Daten pflegt Claude montags in der Liste `days` (siehe DATENFORMAT.md).
 import * as store from './store.js';
+import { isTravelWeek } from './progress.js';
 import { CLASSES, KURSPLAN, WOD_ABBR, SHOULDER_RISK, REHA_START, TRAINING_TYPES } from './data.js';
 import { esc, todayISO, weekStartISO, addDaysISO } from './util.js';
 
@@ -127,6 +128,7 @@ export function viewWeek(query, { header, syncPill }) {
   return `${header('Woche', { back: '#/', right: syncPill() })}
   <main class="page">
     ${nav}
+    ${isTravelWeek(start, store.trips()) ? '<p class="hint hint-ok small">Reisewoche: Ziel 3 aktive Tage und 2× Schulter-Programm. Hotel-Workout findest du beim Krafttraining unter „Hotel“.</p>' : ''}
     ${planned.some(Boolean) ? `<p class="muted small center">${nTrain} Trainingstage${nDouble ? `, davon ${nDouble} Doppel-Tag${nDouble > 1 ? 'e' : ''}` : ''} · ${7 - nTrain} Ruhetage</p>` : '<p class="muted small center">Für diese Woche gibt es noch keinen Plan. Unten steht der feste Kursplan.</p>'}
     ${dates.map((date, i) => {
       const day = planned[i];

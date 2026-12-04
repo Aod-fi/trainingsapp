@@ -1,5 +1,5 @@
 // Fortschritt: Auswertungen aus vorhandenen Daten (keine neuen Eingaben).
-import { WEEK_GOALS, TRAINING_DAY_TYPES } from './data.js';
+import { WEEK_GOALS, TRAVEL_GOALS, TRAINING_DAY_TYPES } from './data.js';
 import { weekStartISO, addDaysISO, esc } from './util.js';
 
 const DAY = 86400000;
@@ -11,19 +11,61 @@ export function goalCount(g, list) {
   return g.days ? new Set(hits.map((x) => x.date)).size : hits.length;
 }
 
-// Je Woche (Mo–So) die Zielwerte, älteste zuerst, inkl. laufender Woche
-export function weeklyGoals(trainings, today, weeks = 6) {
+// Reisemodus: eine Woche gilt als Reisewoche, wenn mindestens 4 ihrer 7 Tage in einer Reise liegen
+export function inTrip(date, trips = []) {
+  return trips.find((x) => date >= x.from && date <= x.to) || null;
+}
+export function isTravelWeek(start, trips = []) {
+  let n = 0;
+  for (let i = 0; i < 7; i++) if (inTrip(addDaysISO(start, i), trips)) n++;
+  return n >= 4;
+}
+// Ziele einer Woche: normal oder Reise
+export function goalsForWeek(start, trips = []) {
+  return isTravelWeek(start, trips) ? TRAVEL_GOALS : WEEK_GOALS;
+}
+
+// Je Woche (Mo–So) die Zielwerte, älteste zuerst, inkl. laufender Woche.
+// counts nach den Schlüsseln der normalen Ziele; goal[key] = Ziel dieser Woche (null = in Reisewoche kein Ziel)
+export function weeklyGoals(trainings, today, weeks = 6, trips = []) {
   const cur = weekStartISO(today);
   const out = [];
   for (let i = weeks - 1; i >= 0; i--) {
     const start = addDaysISO(cur, -7 * i);
     const end = addDaysISO(start, 6);
     const list = trainings.filter((x) => x.date >= start && x.date <= end);
+    const travel = isTravelWeek(start, trips);
     const counts = {};
-    for (const g of WEEK_GOALS) counts[g.key] = goalCount(g, list);
-    out.push({ start, current: i === 0, counts });
+    const goal = {};
+    for (const g of WEEK_GOALS) {
+      const tg = travel ? TRAVEL_GOALS.find((x) => x.key === g.key) : null;
+      const def = travel ? tg || g : g;
+      counts[g.key] = goalCount(def, list);
+      goal[g.key] = travel ? (tg ? tg.goal : null) : g.goal;
+    }
+    out.push({ start, current: i === 0, counts, goal, travel });
   }
   return out;
+}
+
+// Schulter-Verlauf: Morgen-Check, sonst der höchste Trainingswert des Tages
+export function shoulderSeries(checkins, trainings, from = '') {
+  const map = new Map();
+  for (const t of trainings) {
+    if (t.shoulderPain == null || t.date < from) continue;
+    const cur = map.get(t.date);
+    if (!cur || (cur.src === 'training' && t.shoulderPain > cur.v)) map.set(t.date, { date: t.date, v: t.shoulderPain, src: 'training' });
+  }
+  for (const c of checkins) {
+    if (c.shoulder == null || c.date < from) continue;
+    map.set(c.date, { date: c.date, v: c.shoulder, src: 'check' });
+  }
+  return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// Bauchumfang (montags gemessen)
+export function waistSeries(checkins) {
+  return checkins.filter((c) => c.waistCm != null).map((c) => ({ date: c.date, v: Number(c.waistCm) })).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 // Gewicht: Einzelwerte plus gleitender 7-Tage-Schnitt (alle Werte der letzten 7 Tage bis einschließlich Datum)
@@ -105,13 +147,15 @@ export function ring(n, goal, label) {
 }
 
 // Kleine Säulen (z. B. Trainingstage je Woche), Ziel als Linie
-export function miniBars(values, goal, { w = 120, h = 40, highlightLast = true } = {}) {
+// goals (optional): Ziel je Balken; null = kein Ziel (Reisewoche), Balken wird grau
+export function miniBars(values, goal, { w = 120, h = 40, highlightLast = true, goals = null } = {}) {
   const max = Math.max(goal, ...values, 1);
+  const gAt = (i) => (goals ? goals[i] : goal);
   const gap = 4;
   const bw = (w - gap * (values.length - 1)) / values.length;
   const y = (v) => h - (v / max) * h;
   const bars = values
-    .map((v, i) => `<rect x="${(i * (bw + gap)).toFixed(1)}" y="${y(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(h - y(v)).toFixed(1)}" rx="2" class="mb ${v >= goal ? 'mb-ok' : ''} ${highlightLast && i === values.length - 1 ? 'mb-cur' : ''}"/>`)
+    .map((v, i) => `<rect x="${(i * (bw + gap)).toFixed(1)}" y="${y(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(h - y(v)).toFixed(1)}" rx="2" class="mb ${gAt(i) == null ? 'mb-off' : v >= gAt(i) ? 'mb-ok' : ''} ${highlightLast && i === values.length - 1 ? 'mb-cur' : ''}"/>`)
     .join('');
   return `<svg class="minibars" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${bars}<line x1="0" x2="${w}" y1="${y(goal).toFixed(1)}" y2="${y(goal).toFixed(1)}" class="mb-goal"/></svg>`;
 }
