@@ -46,9 +46,13 @@ Eine Datei mit allen Trainings. Claude trägt Trainings aus Whiteboard-Fotos dir
       "shoulder": 2,
       "sleep": 3,
       "weightKg": 58.0,
+      "waistCm": 78.5,
       "createdAt": "ISO-Zeitstempel",
       "updatedAt": "ISO-Zeitstempel"
     }
+  ],
+  "trips": [
+    { "id": "trip-2026-12-19", "from": "2026-12-19", "to": "2027-01-15", "label": "Australien + Phuket", "createdAt": "…", "updatedAt": "…" }
   ],
   "days": [
     {
@@ -92,3 +96,7 @@ PRs werden nie gespeichert, die App berechnet sie aus `sets` (Kraft), `result.re
 ## Eigenes Krafttraining
 
 Immer als eigener Eintrag `type: "kraft"`, Teile mit `format: "strength"` und `sets`. Vorlagen A/B stehen in `KRAFT_TEMPLATES` (js/data.js).
+- `reha` ab Phase 2 (ab 07.12.2026, Woche 5): `wall`, `yraise`, `plus` (Warm-up), `erdb` (Außenrotation KH seitlich liegend), `lat` (Seitheben bis 90°), `landmine` (Landmine Press einarmig), `neg` (Strict Pull-up 3 s negativ), `carry` (Bottoms-up/Overhead Carry), `hollow` (Hollow + Arch Hold), `iso` (Flare). Die App wählt die Liste nach dem Datum.
+- `waistCm`: Bauchumfang auf Nabelhöhe, montags (im Check-in des Tages).
+- `sleep` im Check-in wird nicht mehr abgefragt (Schlaf läuft im eigenen Thread); alte Werte bleiben stehen.
+- `trips`: Reisezeiträume. Wochen mit mindestens 4 Reisetagen sind Reisewochen mit kleineren Zielen: 3 aktive Tage (`crossfit`, `kraft`, `cardio`, `laufen`, `padel`, je Kalendertag einmal) und 2× Schulter-Programm. Pflegbar in den Einstellungen oder von Claude.

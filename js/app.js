@@ -1,8 +1,8 @@
 import * as store from './store.js';
 import { testAccess, isConfigured } from './github.js';
-import { KRAFT_TEMPLATES, BENCHMARKS, CLASSES, REGEN_KINDS, EXERCISES, CATEGORIES, FORMATS, TRAINING_TYPES, REHA_EXERCISES, REHA_GUIDE_URL, REHA_ACTIVATION, REHA_START, SHOULDER_RISK, RETURN_CRITERIA, WEEK_GOALS, REST_DAYS_GOAL, TRAINING_DAY_TYPES, findBenchmark, detectBenchmark } from './data.js';
+import { KRAFT_TEMPLATES, BENCHMARKS, CLASSES, REGEN_KINDS, EXERCISES, CATEGORIES, FORMATS, TRAINING_TYPES, REHA_ALL, rehaList, rehaCountable, rehaGuide, rehaPhaseOf, KRAFT_TEMPLATE_LABELS, REHA_ACTIVATION, SHOULDER_RISK, RETURN_CRITERIA, WEEK_GOALS, REST_DAYS_GOAL, TRAINING_DAY_TYPES, findBenchmark, detectBenchmark } from './data.js';
 import * as timer from './timer.js';
-import { weeklyGoals, goalCount, weightSeries, weightTrend, dayKinds, liftProgress, ring, miniBars, timeLine, calendar } from './progress.js';
+import { weeklyGoals, goalCount, goalsForWeek, isTravelWeek, inTrip, shoulderSeries, waistSeries, weightSeries, weightTrend, dayKinds, liftProgress, ring, miniBars, timeLine, calendar } from './progress.js';
 import { computeRecords, prsOfTraining, fmtValue, recTitle, oneRepMax, RM_REPS, repeatsOf } from './pr.js';
 import { todayCard, viewWeek } from './week.js';
 import { uid, todayISO, esc, parseTime, fmtTime, num, fmtKg, fmtDate, relDate, roundTo, weekStartISO, addDaysISO } from './util.js';
@@ -153,7 +153,7 @@ function icon(name) {
 const isStructured = (type) => TRAINING_DAY_TYPES.includes(type);
 
 function trainingSummary(t) {
-  const reha = [(t.reha || []).length ? `Schulter-Programm ${t.reha.length}/${REHA_EXERCISES.length}` : '', t.activation ? 'Aktivierung' : ''].filter(Boolean).join(' · ');
+  const reha = [(t.reha || []).length ? `Schulter-Programm ${t.reha.filter((id) => id !== 'iso').length}/${rehaCountable(t.date).length}` : '', t.activation ? 'Aktivierung' : ''].filter(Boolean).join(' · ');
   if (!isStructured(t.type)) {
     const bits = [];
     const cardio = cardioText(t);
@@ -296,13 +296,7 @@ function viewHome() {
 
 /* ---------- Schulter-Plan: Phase und Rückkehr-Kriterien ---------- */
 
-function rehaPhase() {
-  const days = Math.floor((new Date(todayISO()) - new Date(REHA_START)) / 86400000);
-  const week = Math.max(1, Math.floor(days / 7) + 1);
-  const phase = week <= 4 ? 1 : week <= 10 ? 2 : 3;
-  const of = phase === 1 ? 4 : phase === 2 ? 10 : null;
-  return { week, phase, of };
-}
+const rehaPhase = () => rehaPhaseOf(todayISO());
 
 function exercisesOf(t) {
   const out = [];
@@ -323,10 +317,11 @@ function criteriaStatus() {
     if (c.kind === 'max') value = records.get(`max|${c.exercise}`)?.best?.value || 0;
     if (c.kind === 'count') value = all.filter((t) => t.shoulderPain != null && t.shoulderPain <= 3 && exercisesOf(t).some((e) => c.exercises.includes(e))).length;
     if (c.kind === 'calm') {
-      const from = addDaysISO(todayISO(), -28);
-      const recent = store.checkins().filter((x) => x.date >= from && x.shoulder != null);
-      const flare = recent.find((x) => x.shoulder >= 6);
-      value = recent.filter((x) => x.shoulder <= 3 && (!flare || x.date > flare.date)).length;
+      // Tage seit dem letzten Flare (Schulter ab 6, Morgen-Check oder Training), gezählt ab dem ersten Wert
+      const series = shoulderSeries(store.checkins(), all);
+      const flares = series.filter((x) => x.v >= 6);
+      const since = flares.length ? flares[flares.length - 1].date : series[0]?.date;
+      value = since ? Math.min(c.target, Math.round((new Date(todayISO()) - new Date(since)) / 86400000)) : 0;
     }
     res[c.key] = { ...c, value, done: value >= c.target };
   }
@@ -377,14 +372,19 @@ function riskHints(p) {
 function weekRings(week) {
   const today = todayISO();
   const start = weekStartISO(today);
+  const trips = store.trips();
+  const travel = isTravelWeek(start, trips);
+  const goals = goalsForWeek(start, trips);
+  const trip = trips.find((x) => x.to >= start && x.from <= addDaysISO(start, 6));
   const elapsed = Math.round((new Date(today) - new Date(start)) / 86400000) + 1;
   const trainDays = new Set(week.filter((t) => TRAINING_DAY_TYPES.includes(t.type) && t.date <= today).map((t) => t.date)).size;
   const rest = Math.max(0, elapsed - trainDays);
   const regen = week.filter((t) => t.type === 'regeneration').length;
   const short = { days: 'Trainings­tage', kraft: 'Kraft', cardio: 'Cardio', reha: 'Schulter' };
-  return `<section class="card goals"><div class="goals-head"><strong>Diese Woche</strong><span class="muted small">Ziel laut Plan</span></div>
-    <div class="rings">${WEEK_GOALS.map((g) => ring(goalCount(g, week), g.goal, short[g.key] || g.label)).join('')}</div>
-    <p class="muted small">Ruhetage bisher: ${rest} von ${REST_DAYS_GOAL}${regen ? ` · Regeneration: ${regen}×` : ''}</p>
+  if (travel) short.days = 'Aktive Tage';
+  return `<section class="card goals"><div class="goals-head"><strong>Diese Woche</strong><span class="muted small">${travel ? `Reise${trip?.label ? ` · ${esc(trip.label)}` : ''}` : 'Ziel laut Plan'}</span></div>
+    <div class="rings">${goals.map((g) => ring(goalCount(g, week), g.goal, short[g.key] || g.label)).join('')}</div>
+    <p class="muted small">${travel ? 'Reisewoche: kleinere Ziele. Kurs, Hotel-Workout, Lauf oder Padel zählen als aktiver Tag.' : `Ruhetage bisher: ${rest} von ${REST_DAYS_GOAL}`}${regen ? ` · Regeneration: ${regen}×` : ''}</p>
   </section>`;
 }
 
@@ -393,15 +393,15 @@ function progressTiles(all, today) {
   const ws = weightSeries(store.checkins());
   const tr = weightTrend(ws);
   const lastW = ws[ws.length - 1];
-  const weeks = weeklyGoals(all, today, weeksWithData(all, today));
-  const dayGoal = WEEK_GOALS.find((g) => g.key === 'days');
+  const weeks = weeklyGoals(all, today, weeksWithData(all, today), store.trips());
+  const cur = weeks[weeks.length - 1];
   const days = weeks.map((w) => w.counts.days);
-  const sh = store.checkins().filter((c) => c.shoulder != null && c.date >= addDaysISO(today, -13)).reverse().map((c) => ({ date: c.date, v: c.shoulder }));
+  const sh = shoulderSeries(store.checkins(), all, addDaysISO(today, -13));
   const arrow = !tr ? '' : Math.abs(tr.perWeek) < 0.1 ? '→' : tr.perWeek < 0 ? '↘' : '↗';
   return `<div class="tiles">
     <a class="card tile" href="#/fortschritt"><span class="tile-k">Gewicht Ø 7 T.</span><span class="tile-v">${lastW ? esc(fmtKg(Math.round(lastW.avg * 10) / 10)) : '–'}</span><span class="tile-d">${tr ? `${arrow} ${tr.perWeek > 0 ? '+' : ''}${tr.perWeek.toFixed(1).replace('.', ',')} kg/Wo.` : 'noch zu wenig Werte'}</span></a>
     <a class="card tile" href="#/fortschritt"><span class="tile-k">Schulter 14 T.</span><span class="tile-v">${sh.length ? `${sh[sh.length - 1].v}<small>/10</small>` : '–'}</span>${timeLine(sh, { min: 0, max: 10, invert: true, w: 120, h: 30, dots: false, cls: 'tl-mini' })}</a>
-    <a class="card tile" href="#/fortschritt"><span class="tile-k">Trainingstage</span><span class="tile-v">${days[days.length - 1]}<small>/${dayGoal.goal}</small></span>${miniBars(days, dayGoal.goal, { w: 120, h: 30 })}</a>
+    <a class="card tile" href="#/fortschritt"><span class="tile-k">${cur.travel ? 'Aktive Tage' : 'Trainingstage'}</span><span class="tile-v">${days[days.length - 1]}<small>/${cur.goal.days}</small></span>${miniBars(days, WEEK_GOALS[0].goal, { w: 120, h: 30, goals: weeks.map((w) => w.goal.days) })}</a>
   </div>`;
 }
 
@@ -418,15 +418,17 @@ function viewProgress() {
   const all = store.trainings();
   const today = todayISO();
   const nW = weeksWithData(all, today);
-  const weeks = weeklyGoals(all, today, nW);
+  const weeks = weeklyGoals(all, today, nW, store.trips());
   const ws = weightSeries(store.checkins()).filter((p) => p.date >= addDaysISO(today, -56));
+  const waist = waistSeries(store.checkins());
+  const wd = waist.length > 1 ? waist[waist.length - 1].v - waist[0].v : null;
   const tr = weightTrend(ws);
   const wMin = ws.length ? Math.min(...ws.map((p) => p.v)) - 0.4 : 0;
   const wMax = ws.length ? Math.max(...ws.map((p) => p.v)) + 0.4 : 1;
   const lifts = liftProgress(all).slice(0, 8);
-  const checks = [...store.checkins()].reverse().filter((c) => c.shoulder != null && c.date >= addDaysISO(today, -41));
-  const sh = checks.map((c) => ({ date: c.date, v: c.shoulder, cls: `lv-${painLevel(c.shoulder)}` }));
-  const calm = checks.filter((c) => c.shoulder <= 3).length;
+  const checks = shoulderSeries(store.checkins(), all, addDaysISO(today, -41));
+  const sh = checks.map((c) => ({ ...c, cls: `lv-${painLevel(c.v)}` }));
+  const calm = checks.filter((c) => c.v <= 3).length;
   const trPain = all.filter((t) => t.shoulderPain != null && t.date >= addDaysISO(today, -27));
   const maxPain = trPain.length ? Math.max(...trPain.map((t) => t.shoulderPain)) : null;
   const wk = (iso) => `${Number(iso.slice(8))}.${Number(iso.slice(5, 7))}.`;
@@ -437,15 +439,22 @@ function viewProgress() {
     <section class="card"><div class="goals-head"><strong>Wochenziele</strong><span class="muted small">ab ${esc(wk(weeks[0].start))}, rechts = diese Woche</span></div>
       <div class="wg">${WEEK_GOALS.map((g) => {
         const vals = weeks.map((w) => w.counts[g.key]);
-        const hit = weeks.slice(0, -1).filter((w) => w.counts[g.key] >= g.goal).length;
-        return `<div class="wg-row"><div><div>${esc(g.label)}</div><div class="muted small">Ziel ${g.goal}${weeks.length > 1 ? ` · erreicht in ${hit} von ${weeks.length - 1} Wochen` : ''}</div></div>${miniBars(vals, g.goal, { w: 120, h: 34 })}<div class="goal-num">${vals[vals.length - 1]}/${g.goal}</div></div>`;
+        const past = weeks.slice(0, -1).filter((w) => w.goal[g.key] != null);
+        const hit = past.filter((w) => w.counts[g.key] >= w.goal[g.key]).length;
+        const curGoal = weeks[weeks.length - 1].goal[g.key];
+        return `<div class="wg-row"><div><div>${esc(g.label)}</div><div class="muted small">Ziel ${g.goal}${past.length ? ` · erreicht in ${hit} von ${past.length} Wochen` : ''}</div></div>${miniBars(vals, g.goal, { w: 120, h: 34, goals: weeks.map((w) => w.goal[g.key]) })}<div class="goal-num">${vals[vals.length - 1]}${curGoal != null ? `/${curGoal}` : ''}</div></div>`;
       }).join('')}</div>
-      <p class="muted small">Die Wochen vor dem 23.11. liefen noch nach dem alten Plan, Krafttraining gab es da noch nicht als eigene Art.</p>
+      <p class="muted small">Die Wochen vor dem 23.11. liefen noch nach dem alten Plan, Krafttraining gab es da noch nicht als eigene Art.${weeks.some((w) => w.travel) ? ' Graue Balken = Reisewoche ohne dieses Ziel; dort gelten 3 aktive Tage und 2× Schulter.' : ''}</p>
     </section>
 
     <section class="card"><div class="goals-head"><strong>Gewicht</strong><span class="muted small">${tr ? `Ø 7 Tage ${esc(fmtKg(Math.round(tr.avg * 10) / 10))} · ${tr.perWeek > 0 ? '+' : ''}${tr.perWeek.toFixed(1).replace('.', ',')} kg/Woche` : `${ws.length} Werte`}</span></div>
       ${timeLine(ws, { key: 'v', key2: 'avg', min: wMin, max: wMax })}
       <p class="muted small">Punkte = Einzelwerte, Linie = 7-Tage-Schnitt. Einzelne Tage schwanken um bis zu 1 kg (Wasser, Essen); zählen tut der Schnitt. Am aussagekräftigsten mit täglichem Wiegen unter gleichen Bedingungen.</p>
+    </section>
+
+    <section class="card"><div class="goals-head"><strong>Bauchumfang</strong><span class="muted small">${waist.length ? `zuletzt ${String(waist[waist.length - 1].v).replace('.', ',')} cm${wd != null ? ` · ${wd > 0 ? '+' : ''}${String(Math.round(wd * 10) / 10).replace('.', ',')} cm seit ${esc(wk(waist[0].date))}` : ''}` : 'montags gemessen'}</span></div>
+      ${waist.length > 1 ? timeLine(waist, { min: Math.min(...waist.map((p) => p.v)) - 1, max: Math.max(...waist.map((p) => p.v)) + 1 }) : `<p class="muted small">${waist.length ? 'Ab dem zweiten Montag siehst du hier einen Verlauf.' : 'Noch kein Wert. Trag ihn montags im Morgen-Check ein oder schick ihn Claude.'}</p>`}
+      <p class="muted small">Auf Nabelhöhe, montags vor dem Training. Sinkt er bei gleichem Gewicht, ist das Fett runter und Muskeln rauf.</p>
     </section>
 
     <section class="card"><div class="goals-head"><strong>Kraft</strong><span class="muted small">1RM geschätzt (Epley)</span></div>
@@ -457,9 +466,9 @@ function viewProgress() {
       <p class="muted small">Geschätzt aus Arbeitssätzen bis 12 Wiederholungen, kein echter Maximalversuch. Ein Trend wird erst sichtbar, wenn eine Übung mehrmals vorkommt.</p>
     </section>
 
-    <section class="card"><div class="goals-head"><strong>Schulter links</strong><span class="muted small">Morgen-Check, 6 Wochen</span></div>
+    <section class="card"><div class="goals-head"><strong>Schulter links</strong><span class="muted small">6 Wochen</span></div>
       ${timeLine(sh, { min: 0, max: 10, invert: true })}
-      <p class="muted small">Oben = schmerzfrei. ${checks.length ? `${calm} von ${checks.length} Checks im grünen Bereich (0–3).` : ''}${maxPain != null ? ` Im Training höchstens ${maxPain}/10 in den letzten 4 Wochen.` : ''}</p>
+      <p class="muted small">Oben = schmerzfrei. Morgen-Check, sonst Wert aus dem Training. ${checks.length ? `${calm} von ${checks.length} Tagen im grünen Bereich (0–3).` : ''}${maxPain != null ? ` Im Training höchstens ${maxPain}/10 in den letzten 4 Wochen.` : ''}</p>
     </section>
   </main>`;
 }
@@ -483,23 +492,23 @@ function morningCheck(today) {
   if (saved && !chkEditing) {
     const bits = [];
     if (saved.shoulder != null) bits.push(`Schulter ${saved.shoulder}`);
-    if (saved.sleep != null) bits.push(`Schlaf ${saved.sleep}/5`);
     if (saved.weightKg != null) bits.push(fmtKg(saved.weightKg));
+    if (saved.waistCm != null) bits.push(`Bauch ${String(saved.waistCm).replace('.', ',')} cm`);
     return `<section class="card chk chk-done">
       <div class="chk-row"><strong>Morgen-Check ✓</strong><span class="muted small">${esc(bits.join(' · '))}</span></div>
       ${painHint(saved)}
       <div class="row gap"><button type="button" class="btn btn-ghost sm" data-action="chkedit">Ändern</button><a class="btn btn-ghost sm" href="#/check">Verlauf</a></div>
     </section>`;
   }
-  if (!chk || chk.date !== today) chk = saved ? { ...saved } : { date: today, shoulder: null, sleep: null, weightKg: null };
+  if (!chk || chk.date !== today) chk = saved ? { ...saved } : { date: today, shoulder: null, weightKg: null };
+  const monday = new Date(`${today}T12:00:00`).getDay() === 1;
   return `<section class="card chk">
     <div class="chk-row"><strong>Morgen-Check</strong><a class="muted small" href="#/check">Verlauf</a></div>
     <div class="chk-q">Linke Schulter jetzt <span class="muted">(0 = nichts, 10 = maximal)</span></div>
     ${scale({ action: 'chk', field: 'shoulder', from: 0, to: 10, value: chk.shoulder })}
-    <div class="chk-q">Wie hast du geschlafen?</div>
-    ${scale({ action: 'chk', field: 'sleep', from: 1, to: 5, value: chk.sleep, kind: 'sleep', labels: ['sehr schlecht', 'sehr gut'] })}
     <div class="row chk-weight">
       <label class="field"><span>Gewicht (kg, optional)</span><input type="text" inputmode="decimal" data-bind="chkweight" data-chk="weightKg" value="${esc(chk.weightKg ?? '')}" placeholder="z. B. 58,0"></label>
+      ${monday || chk.waistCm != null ? `<label class="field"><span>Bauchumfang (cm)</span><input type="text" inputmode="decimal" data-chk="waistCm" value="${esc(chk.waistCm ?? '')}" placeholder="z. B. 78,5"></label>` : ''}
       <button type="button" class="btn btn-primary" data-action="chksave">Speichern</button>
     </div>
     ${painHint(chk)}
@@ -526,8 +535,7 @@ function lineChart(points, { min, max, invert = false, w = 300, h = 90, cls = ''
 function viewChecks() {
   const list = store.checkins();
   const asc = [...list].reverse().slice(-60);
-  const sh = asc.filter((c) => c.shoulder != null).map((c) => ({ date: c.date, v: c.shoulder, cls: `lv-${painLevel(c.shoulder)}` }));
-  const sl = asc.filter((c) => c.sleep != null).map((c) => ({ date: c.date, v: c.sleep }));
+  const sh = shoulderSeries(list, store.trainings(), asc[0]?.date || '').map((c) => ({ ...c, cls: `lv-${painLevel(c.v)}` }));
   const wt = asc.filter((c) => c.weightKg != null).map((c) => ({ date: c.date, v: c.weightKg }));
   const wMin = wt.length ? Math.min(...wt.map((p) => p.v)) - 0.5 : 0;
   const wMax = wt.length ? Math.max(...wt.map((p) => p.v)) + 0.5 : 1;
@@ -536,13 +544,12 @@ function viewChecks() {
   return `${header('Morgen-Check', { back: '#/', right: syncPill() })}
   <main class="page">
     ${planCard(false)}
-    <section class="card"><div class="goals-head"><strong>Schulter links</strong><span class="muted small">zuletzt ${esc(last(sh))}/10</span></div>${lineChart(sh, { min: 0, max: 10, invert: true })}<p class="muted small">Oben = schmerzfrei. Ziel: dauerhaft 0–3.</p></section>
-    <section class="card"><div class="goals-head"><strong>Schlaf</strong><span class="muted small">zuletzt ${esc(last(sl))}/5</span></div>${lineChart(sl, { min: 1, max: 5 })}</section>
+    <section class="card"><div class="goals-head"><strong>Schulter links</strong><span class="muted small">zuletzt ${esc(last(sh))}/10</span></div>${lineChart(sh, { min: 0, max: 10, invert: true })}<p class="muted small">Oben = schmerzfrei. Morgen-Check, sonst Wert aus dem Training. Ziel: dauerhaft 0–3.</p></section>
     <section class="card"><div class="goals-head"><strong>Gewicht</strong><span class="muted small">zuletzt ${esc(last(wt, fmtKg))}</span></div>${lineChart(wt, { min: wMin, max: wMax })}</section>
     ${sore.length ? `<h2 class="sec">Trainings mit Schulter ab 4</h2>${sore.map(trainingCard).join('')}` : ''}
     <h2 class="sec">Einträge</h2>
-    ${list.length ? `<div class="card chk-list">${list.slice(0, 30).map((c) => `<div class="chk-li"><span>${esc(relDate(c.date))}</span><span>${c.shoulder != null ? painTag(c.shoulder) : ''}</span><span class="muted small">${c.sleep != null ? `Schlaf ${c.sleep}/5` : ''}${c.weightKg != null ? ` · ${esc(fmtKg(c.weightKg))}` : ''}</span></div>`).join('')}</div>` : '<div class="empty"><p>Noch kein Morgen-Check. Mach den ersten auf dem Startbildschirm.</p></div>'}
-    <p class="muted small center"><a class="accent" href="${REHA_GUIDE_URL}" target="_blank" rel="noopener">Schulter-Programm ansehen</a></p>
+    ${list.length ? `<div class="card chk-list">${list.slice(0, 30).map((c) => `<div class="chk-li"><span>${esc(relDate(c.date))}</span><span>${c.shoulder != null ? painTag(c.shoulder) : ''}</span><span class="muted small">${[c.weightKg != null ? esc(fmtKg(c.weightKg)) : '', c.waistCm != null ? `Bauch ${String(c.waistCm).replace('.', ',')} cm` : ''].filter(Boolean).join(' · ')}</span></div>`).join('')}</div>` : '<div class="empty"><p>Noch kein Morgen-Check. Mach den ersten auf dem Startbildschirm.</p></div>'}
+    <p class="muted small center"><a class="accent" href="${rehaGuide(todayISO()).url}" target="_blank" rel="noopener">Schulter-Programm ansehen</a></p>
   </main>`;
 }
 
@@ -635,13 +642,17 @@ function viewEdit(arg, hash) {
 function editShoulder() {
   const done = new Set(draft.reha || []);
   const open = draft.type === 'reha' || done.size > 0 || draft.rehaOpen;
+  const list = rehaList(draft.date);
+  const countable = rehaCountable(draft.date);
+  const guide = rehaGuide(draft.date);
+  const ph = rehaPhaseOf(draft.date).phase;
   return `<section class="card shoulder">
     <div class="chk-q"><strong>Linke Schulter im Training</strong> <span class="muted">(0–10, bis 3 ist okay)</span></div>
     ${scale({ action: 'pain', from: 0, to: 10, value: draft.shoulderPain ?? null })}
     <button type="button" class="chip chip-sm act-chip ${draft.activation ? 'on' : ''}" data-action="activation">Aktivierung vor dem WOD (5 min) <span class="chip-dose">${esc(REHA_ACTIVATION)}</span></button>
-    ${open ? `<div class="chk-q reha-head"><strong>Schulter-Programm</strong><button type="button" class="link-btn" data-action="rehaall">${done.size === REHA_EXERCISES.length ? 'Keine' : 'Alle'}</button></div>
-    <div class="chips chips-sm">${REHA_EXERCISES.map((r) => `<button type="button" class="chip chip-sm ${done.has(r.id) ? 'on' : ''}" data-action="reha" data-value="${r.id}">${esc(r.name)} <span class="chip-dose">${esc(r.dose)}</span></button>`).join('')}</div>
-    <a class="muted small" href="${REHA_GUIDE_URL}" target="_blank" rel="noopener">Anleitung mit Bildern öffnen</a>`
+    ${open ? `<div class="chk-q reha-head"><strong>Schulter-Programm <span class="muted small">Phase ${Math.min(ph, 2)}</span></strong><button type="button" class="link-btn" data-action="rehaall">${countable.every((r) => done.has(r.id)) ? 'Keine' : 'Alle'}</button></div>
+    <div class="chips chips-sm">${list.map((r) => `<button type="button" class="chip chip-sm ${done.has(r.id) ? 'on' : ''}" data-action="reha" data-value="${r.id}">${esc(r.name)} <span class="chip-dose">${esc(r.dose)}</span></button>`).join('')}</div>
+    <a class="muted small" href="${guide.url}" target="_blank" rel="noopener">${esc(guide.label)}</a>`
     : `<button type="button" class="btn btn-ghost sm" data-action="rehaopen">${icon('plus')} Schulter-Programm gemacht</button>`}
   </section>`;
 }
@@ -667,7 +678,7 @@ function editOther() {
 
 function editCrossfit() {
   const parts = draft.parts || [];
-  return `${draft.type === 'kraft' ? `<div class="row gap wrap">${Object.keys(KRAFT_TEMPLATES).map((k) => `<button type="button" class="btn btn-ghost sm" data-action="kraftvorlage" data-value="${k}">Vorlage ${k}</button>`).join('')}<button type="button" class="btn btn-ghost sm" data-action="kraftvorlage" data-value="last">Wie letztes Mal</button></div><p class="muted small">Lädt die Übungen mit den Gewichten vom letzten Mal. Du änderst nur, was anders war.</p>` : ''}${draft.type !== 'crossfit' ? '' : `<div class="chips chips-sm" role="radiogroup" aria-label="Kurs">${Object.entries(CLASSES).map(([k, v]) => `<button type="button" class="chip chip-sm ${draft.kurs === k ? 'on' : ''}" data-action="kurs" data-value="${k}">${esc(v)}</button>`).join('')}</div>`}
+  return `${draft.type === 'kraft' ? `<div class="row gap wrap">${Object.keys(KRAFT_TEMPLATES).map((k) => `<button type="button" class="btn btn-ghost sm" data-action="kraftvorlage" data-value="${k}">${esc(KRAFT_TEMPLATE_LABELS[k] || `Vorlage ${k}`)}</button>`).join('')}<button type="button" class="btn btn-ghost sm" data-action="kraftvorlage" data-value="last">Wie letztes Mal</button></div><p class="muted small">Lädt die Übungen mit den Gewichten vom letzten Mal. Du änderst nur, was anders war.</p>` : ''}${draft.type !== 'crossfit' ? '' : `<div class="chips chips-sm" role="radiogroup" aria-label="Kurs">${Object.entries(CLASSES).map(([k, v]) => `<button type="button" class="chip chip-sm ${draft.kurs === k ? 'on' : ''}" data-action="kurs" data-value="${k}">${esc(v)}</button>`).join('')}</div>`}
   ${parts.map((p, i) => editPart(p, i)).join('')}
   <div class="addpart">
     <button type="button" class="btn btn-ghost" data-action="addpart" data-value="strength">${icon('plus')} Kraft</button>
@@ -898,9 +909,11 @@ $app.addEventListener('click', async (e) => {
     case 'chksave': {
       const w = document.querySelector('[data-chk="weightKg"]');
       if (w) chk.weightKg = num(w.value);
-      if (chk.shoulder == null && chk.sleep == null && chk.weightKg == null) return toast('Bitte mindestens einen Wert antippen', true);
+      const wc = document.querySelector('[data-chk="waistCm"]');
+      if (wc) chk.waistCm = num(wc.value);
+      if (chk.shoulder == null && chk.weightKg == null && chk.waistCm == null) return toast('Bitte mindestens einen Wert eintragen', true);
       const c = { ...chk };
-      for (const k of ['shoulder', 'sleep', 'weightKg']) if (c[k] == null) delete c[k];
+      for (const k of ['shoulder', 'sleep', 'weightKg', 'waistCm']) if (c[k] == null) delete c[k];
       store.upsertCheckin(c);
       chkEditing = false;
       chk = null;
@@ -923,7 +936,7 @@ $app.addEventListener('click', async (e) => {
       const set = new Set(draft.reha || []);
       if (set.has(v)) set.delete(v);
       else set.add(v);
-      draft.reha = REHA_EXERCISES.map((r) => r.id).filter((id) => set.has(id));
+      draft.reha = REHA_ALL.map((r) => r.id).filter((id) => set.has(id));
       return render();
     }
     case 'activation':
@@ -951,7 +964,11 @@ $app.addEventListener('click', async (e) => {
       return;
     }
     case 'rehaall':
-      draft.reha = (draft.reha || []).length === REHA_EXERCISES.length ? [] : REHA_EXERCISES.map((r) => r.id);
+      {
+        const ids = rehaCountable(draft.date).map((r) => r.id);
+        const all = ids.every((id) => (draft.reha || []).includes(id));
+        draft.reha = all ? [] : ids;
+      }
       draft.rehaOpen = true;
       return render();
     case 'regen': {
@@ -1060,6 +1077,19 @@ $app.addEventListener('click', async (e) => {
       return;
     case 'export':
       return exportData();
+    case 'addtrip': {
+      const from = document.getElementById('trip-from').value;
+      const to = document.getElementById('trip-to').value;
+      const label = document.getElementById('trip-label').value.trim();
+      if (!from || !to || to < from) return toast('Bitte Von und Bis angeben', true);
+      store.upsertTrip({ from, to, ...(label ? { label } : {}) });
+      toast('Reise gespeichert');
+      return render();
+    }
+    case 'deltrip':
+      if (!confirm('Reise löschen?')) return;
+      store.deleteTrip(v);
+      return render();
     case 'closecele':
       document.querySelector('.cele')?.remove();
       return;
@@ -1127,7 +1157,7 @@ function viewTraining(id) {
   return `${header(fmtDate(t.date), { back: '#/verlauf', right: `<a class="icon-btn" href="#/bearbeiten/${t.id}" aria-label="Bearbeiten">${icon('edit')}</a>` })}
   <main class="page">
     <div class="detail-type">${type.icon} ${esc(type.label)}${t.kurs && CLASSES[t.kurs] ? ` · ${esc(CLASSES[t.kurs])}` : ''}${cardioText(t) ? ` · ${esc(cardioText(t))}` : t.durationMin ? ` · ${t.durationMin} min` : ''}${t.source === 'claude' ? ' · <span class="muted">von Claude eingetragen</span>' : ''}</div>
-    ${t.shoulderPain != null || (t.reha || []).length || t.activation ? `<section class="card"><div class="part-sub">Linke Schulter</div>${t.shoulderPain != null ? `<p>${painTag(t.shoulderPain)}</p>` : ''}${t.activation ? '<p class="small">Aktivierung vor dem WOD gemacht</p>' : ''}${(t.reha || []).length ? `<div class="chips chips-sm">${REHA_EXERCISES.filter((r) => t.reha.includes(r.id)).map((r) => `<span class="chip chip-sm on">${esc(r.name)}</span>`).join('')}</div>` : ''}</section>` : ''}
+    ${t.shoulderPain != null || (t.reha || []).length || t.activation ? `<section class="card"><div class="part-sub">Linke Schulter</div>${t.shoulderPain != null ? `<p>${painTag(t.shoulderPain)}</p>` : ''}${t.activation ? '<p class="small">Aktivierung vor dem WOD gemacht</p>' : ''}${(t.reha || []).length ? `<div class="chips chips-sm">${REHA_ALL.filter((r) => t.reha.includes(r.id)).map((r) => `<span class="chip chip-sm on">${esc(r.name)}</span>`).join('')}</div>` : ''}</section>` : ''}
     ${prs.length ? `<div class="card prbanner">${icon('trophy')}<div>${prs.map(({ rec, point }) => `<div><strong>Neuer PR:</strong> ${esc(recTitle(rec))} – ${esc(fmtValue(rec, point))}</div>`).join('')}</div></div>` : ''}
     ${(t.parts || []).map((p) => partDetail(p, prKeys) + repeatBox(t, p)).join('')}
     ${t.notes ? `<section class="card"><div class="part-sub">Notizen</div><p class="pre">${esc(t.notes)}</p></section>` : ''}
@@ -1331,13 +1361,31 @@ function viewSettings() {
       </div>
       <div class="status status-${esc(s.state)}">${esc(s.message || '')}</div>
     </section>
+    ${tripsCard()}
     <section class="card">
       <h2 class="card-title">Daten</h2>
       <p class="muted small">${store.trainings().length} Trainings gespeichert.</p>
       <button type="button" class="btn btn-ghost" data-action="export">Als JSON exportieren</button>
     </section>
-    <p class="muted small center">TrainingsApp v0.0.7</p>
+    <p class="muted small center">TrainingsApp v0.0.8</p>
   </main>`;
+}
+
+function tripsCard() {
+  const today = todayISO();
+  const list = store.trips().filter((x) => x.to >= addDaysISO(today, -60));
+  const fmt = (iso) => fmtDate(iso, false);
+  return `<section class="card">
+    <h2 class="card-title">Reisemodus</h2>
+    <p class="muted small">In Wochen, die überwiegend auf Reisen liegen, gelten kleinere Ziele: 3 aktive Tage (Kurs, Hotel-Workout, Lauf, Padel) und 2× Schulter-Programm. Für Hotel-Gyms gibt es beim Krafttraining die Vorlage „Hotel“.</p>
+    ${list.map((x) => `<div class="row gap trip-row"><span>${esc(fmt(x.from))} – ${esc(fmt(x.to))}${x.label ? ` · ${esc(x.label)}` : ''}${inTrip(today, [x]) ? ' <span class="kind k-train">jetzt</span>' : ''}</span><button type="button" class="link-btn" data-action="deltrip" data-value="${esc(x.id)}">Löschen</button></div>`).join('')}
+    <div class="row">
+      <label class="field"><span>Von</span><input id="trip-from" type="date"></label>
+      <label class="field"><span>Bis</span><input id="trip-to" type="date"></label>
+    </div>
+    <label class="field"><span>Name (optional)</span><input id="trip-label" placeholder="z. B. Australien"></label>
+    <button type="button" class="btn btn-ghost" data-action="addtrip">Reise hinzufügen</button>
+  </section>`;
 }
 
 async function saveSettings() {

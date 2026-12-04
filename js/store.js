@@ -5,9 +5,9 @@ const K_CFG = 'tapp.config';
 const K_SHA = 'tapp.sha';
 const K_DIRTY = 'tapp.dirty';
 
-const emptyDb = () => ({ version: 1, trainings: [], checkins: [], days: [] });
+const emptyDb = () => ({ version: 1, trainings: [], checkins: [], days: [], trips: [] });
 // Listen, die beim Sync Eintrag für Eintrag zusammengeführt werden
-const LISTS = ['trainings', 'checkins', 'days'];
+const LISTS = ['trainings', 'checkins', 'days', 'trips'];
 
 function read(key, fallback) {
   try {
@@ -28,6 +28,7 @@ function write(key, value) {
 let db = read(K_DB, emptyDb());
 if (!db.checkins) db.checkins = [];
 if (!db.days) db.days = [];
+if (!db.trips) db.trips = [];
 let status = { state: 'idle', message: '' };
 const listeners = new Set();
 
@@ -112,7 +113,34 @@ export function getDay(date) {
   return (db.days || []).find((d) => d.date === date && !d.deleted) || null;
 }
 
-/* ---------- Morgen-Check (Schulter, Schlaf, Gewicht) ---------- */
+/* ---------- Reisen (Reisemodus: kleinere Wochenziele) ---------- */
+
+export function trips() {
+  return (db.trips || []).filter((x) => !x.deleted).sort((a, b) => a.from.localeCompare(b.from));
+}
+
+export function upsertTrip(x) {
+  const now = new Date().toISOString();
+  const id = x.id || `trip-${x.from}`;
+  const idx = db.trips.findIndex((y) => y.id === id);
+  const rec = { ...x, id, updatedAt: now, createdAt: x.createdAt || now };
+  if (idx >= 0) db.trips[idx] = rec;
+  else db.trips.push(rec);
+  persistLocal();
+  sync();
+  return rec;
+}
+
+export function deleteTrip(id) {
+  const x = db.trips.find((y) => y.id === id);
+  if (!x) return;
+  x.deleted = true;
+  x.updatedAt = new Date().toISOString();
+  persistLocal();
+  sync();
+}
+
+/* ---------- Morgen-Check (Schulter, Gewicht, montags Bauchumfang) ---------- */
 
 export function checkins() {
   return (db.checkins || []).filter((c) => !c.deleted).sort((a, b) => b.date.localeCompare(a.date));
