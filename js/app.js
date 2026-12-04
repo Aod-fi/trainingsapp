@@ -709,6 +709,34 @@ function lastTimeHint(exercise) {
   return '';
 }
 
+// Obere Wdh.-Zahl aus einem Bereich wie „8-10“, „10/Seite“ oder „12“ (nicht bei Schemata wie 5-5-3-3)
+function topReps(scheme) {
+  // „6×8“ oder „3×8-10“: Satzzahl vorne abschneiden
+  const nums = String(scheme || '').replace(/^\s*\d+\s*[×x]\s*/, '').match(/\d+/g)?.map(Number) || [];
+  if (!nums.length || nums.length > 2) return null;
+  return Math.max(...nums);
+}
+
+// Doppelte Progression: Wurde letztes Mal in allen Sätzen die obere Wdh.-Zahl geschafft, Gewicht steigern
+function progressHint(p) {
+  if (draft.type !== 'kraft' || !p.exercise) return '';
+  for (const t of store.trainings()) {
+    if (t.id === draft.id) continue;
+    const prev = (t.parts || []).find((x) => x.format === 'strength' && x.exercise === p.exercise && (x.sets || []).length);
+    if (!prev) continue;
+    const top = topReps(p.scheme || prev.scheme);
+    const sets = prev.sets.filter((x) => x.reps);
+    if (!top || !sets.length) return '';
+    const kg = Math.max(...sets.map((x) => Number(x.weightKg) || 0));
+    const low = Math.min(...sets.map((x) => Number(x.reps)));
+    if (low >= top) return kg
+      ? `<div class="hint hint-ok"><strong>Steigern:</strong> Letztes Mal alle Sätze mit ${top} Wdh. bei ${esc(fmtKg(kg))}. Heute das nächste Gewicht (+1–2,5 kg), die Wdh. dürfen dafür erst mal sinken.</div>`
+      : `<div class="hint hint-ok"><strong>Steigern:</strong> Letztes Mal alle Sätze mit ${top} Wdh. Heute eine schwerere Variante oder etwas Zusatzgewicht.</div>`;
+    return `<div class="hint"><strong>Noch nicht steigern:</strong> Erst wenn alle Sätze ${top} Wdh. schaffen${kg ? ` (bei ${esc(fmtKg(kg))})` : ''}. Letztes Mal mindestens ${low}.</div>`;
+  }
+  return '';
+}
+
 function percentHelper(p, i) {
   if (!p.exercise) return '';
   const orm = oneRepMax(records, p.exercise);
@@ -734,6 +762,7 @@ function editPart(p, i) {
         <label class="field w-35"><span>Schema</span><input data-bind="parts.${i}.scheme" value="${esc(p.scheme || '')}" placeholder="5-5-3-3"></label>
       </div>
       ${lastTimeHint(p.exercise)}
+      ${progressHint(p)}
       ${percentHelper(p, i)}
       <div class="sets">
         <div class="sets-head"><span>Satz</span><span>Wdh.</span><span>kg</span><span></span></div>
@@ -1367,7 +1396,7 @@ function viewSettings() {
       <p class="muted small">${store.trainings().length} Trainings gespeichert.</p>
       <button type="button" class="btn btn-ghost" data-action="export">Als JSON exportieren</button>
     </section>
-    <p class="muted small center">TrainingsApp v0.0.8</p>
+    <p class="muted small center">TrainingsApp v0.0.8.1</p>
   </main>`;
 }
 
